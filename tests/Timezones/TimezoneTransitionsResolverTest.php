@@ -176,3 +176,23 @@ test('it resolves offsets for timezone abbreviations and fixed offsets without t
     '-04:00' => ['-04:00', 4, 0, true],
     '+00:00' => ['+00:00', 0, 0, false],
 ]);
+
+test('it includes the offset at the first date when the timezone only changes later on', function () {
+    $resolver = new TimezoneTransitionsResolver(
+        new DateTimeZone('Africa/Juba'),
+        new DateTimeImmutable('2020-01-01'),
+        new DateTimeImmutable('2022-01-01')
+    );
+
+    $transitions = $resolver->getTransitions();
+
+    assertEquals(2, count($transitions));
+
+    assertEquals('2019-04-06T03:00:00', $transitions[0]->start->format('Y-m-d\TH:i:s'));
+    assertEquals(createOffset(3, 0), $transitions[0]->offsetFrom);
+    assertEquals(createOffset(3, 0), $transitions[0]->offsetTo);
+
+    assertEquals('2021-02-01T00:00:00', $transitions[1]->start->format('Y-m-d\TH:i:s'));
+    assertEquals(createOffset(3, 0), $transitions[1]->offsetFrom);
+    assertEquals(createOffset(2, 0), $transitions[1]->offsetTo);
+});

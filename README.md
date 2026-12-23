@@ -362,6 +362,8 @@ Each calendar should have Timezone components describing the timezones used with
 
 Creating such Timezone components is quite complicated. That's why this package will automatically add them for you without configuration.
 
+For recurring events and todos with a time, the components include the time changes until the end of the recurrence or through 2037, whichever comes first.
+
 You can disable this behaviour as such:
 
 ``` php

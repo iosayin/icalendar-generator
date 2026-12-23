@@ -16,11 +16,14 @@ class TimezoneTransitionsResolver
 
     protected DateTimeImmutable $end;
 
+    protected int $firstTimestamp;
+
     public function __construct(
         protected DateTimeZone $timeZone,
         DateTimeInterface $start,
         DateTimeInterface $end
     ) {
+        $this->firstTimestamp = $start->getTimestamp();
         $this->start = (new DateTimeImmutable($start->format(DATE_ATOM)))->sub(
             new DateInterval('P270D'),
         );
@@ -51,13 +54,14 @@ class TimezoneTransitionsResolver
             ];
         }
 
-        if (count($transitions) === 1) {
-            // Add a fake transition for UTC for example which does not have transitions
-            $transitions[] = [
+        if (count($transitions) === 1 || $transitions[1]['ts'] > $this->firstTimestamp) {
+            // Add a fake transition when there is none before the first date: UTC for example does not
+            // have transitions, and other timezones may only change their offset later on
+            array_splice($transitions, 1, 0, [[
                 'isdst' => $transitions[0]["isdst"],
                 'offset' => $transitions[0]["offset"],
                 'ts' => $this->start->getTimestamp(),
-            ];
+            ]]);
         }
 
         $found = [];

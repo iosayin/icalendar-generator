@@ -2,6 +2,7 @@
 
 namespace Spatie\IcalendarGenerator\Components\Concerns;
 
+use DateTimeImmutable;
 use DateTimeInterface;
 use Spatie\IcalendarGenerator\ComponentPayload;
 use Spatie\IcalendarGenerator\Components\Event;
@@ -113,6 +114,32 @@ trait HasRRule
             $this->recurrenceDates,
             $this->excludedRecurrenceDates,
         ];
+    }
+
+    /**
+     * The end of the recurrence in the timezone of each repeated date, so the
+     * timezone components also cover the occurrences after the first one.
+     *
+     * @return DateTimeInterface[]
+     */
+    protected function getRecurrenceEnds(?DateTimeValue ...$dates): array
+    {
+        if (! $this->rrule) {
+            return [];
+        }
+
+        // Go through 2037 at most, recurrences can be endless. The transitions resolver adds another
+        // 185 days to this date, a later one would no longer fit in a 32-bit timestamp.
+        $end = new DateTimeImmutable('2037-07-01');
+
+        if ($until = is_string($this->rrule) ? $this->rruleUntil : $this->rrule->until) {
+            $end = min($end, DateTimeImmutable::createFromInterface($until));
+        }
+
+        return array_map(
+            fn (DateTimeValue $date) => max($date->getDateTime(), $end->setTimezone($date->getDateTime()->getTimezone())),
+            array_filter($dates)
+        );
     }
 
     protected static function dateTimePropertyWithSpecifiedType(

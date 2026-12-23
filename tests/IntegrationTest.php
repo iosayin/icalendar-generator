@@ -219,3 +219,40 @@ test('recurrence dates follow the timezone setting of the component', function (
     expect($component->toString())->toContain("RDATE;TZID=Europe/Brussels;VALUE=DATE-TIME:20260523T143000\r\n")
         ->toContain("EXDATE;TZID=Europe/Brussels;VALUE=DATE-TIME:20260530T143000\r\n");
 })->with([Event::class, Todo::class]);
+
+test('the timezone component covers all occurrences of a recurring component', function (string $componentClass, RRule|string $rrule, ?DateTimeImmutable $until, string $lastTransition) {
+    $component = $componentClass::create('Weekly')
+        ->startsAt(new DateTimeImmutable('2024-06-06 15:00', new DateTimeZone('America/Los_Angeles')));
+
+    is_string($rrule)
+        ? $component->rruleAsString($rrule, until: $until)
+        : $component->rrule($rrule);
+
+    $calendar = $component instanceof Event
+        ? Calendar::create()->event($component)
+        : Calendar::create()->todo($component);
+
+    $timezone = strstr(strstr($calendar->get(), 'TZID:America/Los_Angeles'), 'END:VTIMEZONE', true);
+    preg_match_all('/DTSTART:(\w+)/', $timezone, $transitions);
+
+    expect($transitions[1][0])->toBe('20231105T020000');
+    expect(end($transitions[1]))->toBe($lastTransition);
+})->with([Event::class, Todo::class])->with([
+    'without an end' => [new RRule(RecurrenceFrequency::Weekly), null, '20371101T020000'],
+    'with a count' => [new RRule(RecurrenceFrequency::Weekly, count: 200), null, '20371101T020000'],
+    'until a date in another timezone' => [new RRule(RecurrenceFrequency::Weekly, until: new DateTimeImmutable('2026-05-01 UTC')), null, '20261101T020000'],
+    'until a date after 2037 in another timezone' => [new RRule(RecurrenceFrequency::Weekly, until: new DateTimeImmutable('9999-12-31 UTC')), null, '20371101T020000'],
+    'as a string' => ['FREQ=WEEKLY', null, '20371101T020000'],
+    'as a string with a known end' => ['FREQ=WEEKLY;UNTIL=20260501T000000Z', new DateTimeImmutable('2026-05-01 UTC'), '20261101T020000'],
+]);
+
+test('the timezone component is not extended for full day events or events after 2037', function (Event $event) {
+    $timezones = $event->getTimezoneRangeCollection()->get();
+
+    $event->rrule(RRule::frequency(RecurrenceFrequency::Yearly));
+
+    expect($event->getTimezoneRangeCollection()->get())->toEqual($timezones);
+})->with([
+    'full day' => [fn () => Event::create()->startsAt(new DateTimeImmutable('2024-06-06', new DateTimeZone('America/Los_Angeles')))->fullDay()],
+    'after 2037' => [fn () => Event::create()->startsAt(new DateTimeImmutable('2040-06-06 15:00', new DateTimeZone('America/Los_Angeles')))],
+]);
